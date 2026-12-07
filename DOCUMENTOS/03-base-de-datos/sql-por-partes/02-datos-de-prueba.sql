@@ -93,9 +93,12 @@ insert into Tipo_Gasto (nombre_tipo_gasto) values
 -- Ahora se cargan los ejemplos siguiendo las relaciones entre las tablas.
 
 -- Estos usuarios sirven para relacionar datos de prueba; no permiten iniciar sesión.
-insert into Usuario (nombre, apellido, documento, correo, password_hash, telefono, id_rol, id_estado_cuenta, id_tipo_documento) values
-('Andrea', 'Ejemplo', 'DEMO-001', 'cliente@example.invalid', '!SIN_ACCESO!', '0000000001', 1, 1, 1),
-('Camilo', 'Ejemplo', 'DEMO-002', 'conductor@example.invalid', '!SIN_ACCESO!', '0000000002', 2, 1, 1);
+SET @salt1 = REPLACE(UUID(), '-', '');
+SET @salt2 = REPLACE(UUID(), '-', '');
+
+insert into Usuario (nombre, apellido, documento, correo, password_hash, telefono, id_rol, id_estado_cuenta, id_tipo_documento) VALUES
+('Andrea', 'Ejemplo', 'DEMO-001', 'cliente@example.invalid', CONCAT(@salt1, '$', SHA2(CONCAT(@salt1, 'Cliente2026*'), 256)), '0000000001', 1, 1, 1),
+('Camilo', 'Ejemplo', 'DEMO-002', 'conductor@example.invalid', CONCAT(@salt2, '$', SHA2(CONCAT(@salt2, 'Conductor2026*'), 256)), '0000000002', 2, 1, 1);
 
 insert into Vehiculo (placa, marca, modelo, capacidad_m3, id_tipo_vehiculo, id_estado_vehiculo) values
 ('LJU787', 'Chevrolet', 'NPR', 23.00, 2, 1);
