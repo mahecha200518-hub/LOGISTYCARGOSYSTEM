@@ -95,3 +95,69 @@ delimiter ;
 start transaction;
 call sp_registrar_mantenimiento_vehiculo(1, 2, 150000.00, '2026-10-24', 'Revisión del sistema de frenos');
 rollback;
+
+
+-- Procedimiento 5: registra un usuario encriptando su contraseña con salt + SHA-256.
+DELIMITER $
+
+CREATE PROCEDURE sp_registrar_usuario (
+    IN p_nombre VARCHAR(50),
+    IN p_apellido VARCHAR(50),
+    IN p_documento VARCHAR(20),
+    IN p_correo VARCHAR(100),
+    IN p_password_plana VARCHAR(100),
+    IN p_telefono VARCHAR(20),
+    IN p_id_rol INT,
+    IN p_id_tipo_documento INT
+)
+BEGIN
+    DECLARE v_salt VARCHAR(32);
+    DECLARE v_password_hash VARCHAR(255);
+
+    SET v_salt = REPLACE(UUID(), '-', '');
+    SET v_password_hash = CONCAT(v_salt, '$', SHA2(CONCAT(v_salt, p_password_plana), 256));
+
+    INSERT INTO Usuario (
+        nombre, apellido, documento, correo, password_hash,
+        telefono, id_rol, id_estado_cuenta, id_tipo_documento
+    ) VALUES (
+        p_nombre, p_apellido, p_documento, p_correo, v_password_hash,
+        p_telefono, p_id_rol, 1, p_id_tipo_documento
+    );
+END $
+
+DELIMITER ;
+
+-- Procedimiento 6: valida si la contraseña ingresada coincide con el hash guardado.
+DELIMITER $
+
+CREATE PROCEDURE sp_validar_login (
+    IN p_correo VARCHAR(100),
+    IN p_password_plana VARCHAR(100)
+)
+BEGIN
+    SELECT 
+        id_usuario,
+        nombre,
+        apellido,
+        id_rol,
+        CASE 
+            WHEN SHA2(CONCAT(SUBSTRING_INDEX(password_hash, '$', 1), p_password_plana), 256) = SUBSTRING_INDEX(password_hash, '$', -1)
+            THEN 'Acceso permitido'
+            ELSE 'Contraseña incorrecta'
+        END AS resultado_login
+    FROM Usuario
+    WHERE correo = p_correo AND id_estado_cuenta = 1;
+END $
+
+DELIMITER ;
+
+
+-- 1. Ver en la tabla que las contraseñas están ilegibles
+SELECT id_usuario, nombre, correo, password_hash FROM Usuario;
+
+-- 2. Probar inicio de sesión con la clave correcta (devuelve 'Acceso permitido')
+CALL sp_validar_login('cliente@example.invalid', 'Cliente2026*');
+
+-- 3. Probar con clave errónea (devuelve 'Contraseña incorrecta')
+CALL sp_validar_login('cliente@example.invalid', 'ClaveFalsa123');
