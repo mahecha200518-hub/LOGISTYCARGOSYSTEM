@@ -97,7 +97,7 @@ call sp_registrar_mantenimiento_vehiculo(1, 2, 150000.00, '2026-10-24', 'Revisi�
 rollback;
 
 
--- Procedimiento 5: registra un usuario encriptando su contraseña con salt + SHA-256.
+-- Procedimiento 5: registra un usuario y guarda un hash con sal, no la clave. Solo para la demo.
 DELIMITER $
 
 CREATE PROCEDURE sp_registrar_usuario (
@@ -128,7 +128,7 @@ END $
 
 DELIMITER ;
 
--- Procedimiento 6: valida si la contraseña ingresada coincide con el hash guardado.
+-- Procedimiento 6: devuelve los datos del usuario solo si la clave coincide.
 DELIMITER $
 
 CREATE PROCEDURE sp_validar_login (
@@ -136,28 +136,28 @@ CREATE PROCEDURE sp_validar_login (
     IN p_password_plana VARCHAR(100)
 )
 BEGIN
-    SELECT 
-        id_usuario,
-        nombre,
-        apellido,
-        id_rol,
-        CASE 
-            WHEN SHA2(CONCAT(SUBSTRING_INDEX(password_hash, '$', 1), p_password_plana), 256) = SUBSTRING_INDEX(password_hash, '$', -1)
-            THEN 'Acceso permitido'
-            ELSE 'Contraseña incorrecta'
-        END AS resultado_login
+    DECLARE v_id_usuario INT;
+
+    SELECT MAX(id_usuario) INTO v_id_usuario
     FROM Usuario
-    WHERE correo = p_correo AND id_estado_cuenta = 1;
+    WHERE correo = p_correo
+      AND id_estado_cuenta = 1
+      AND SHA2(CONCAT(SUBSTRING_INDEX(password_hash, '$', 1), p_password_plana), 256)
+          = SUBSTRING_INDEX(password_hash, '$', -1);
+
+    IF v_id_usuario IS NULL THEN
+        SELECT 'Credenciales incorrectas' AS resultado_login,
+               NULL AS id_usuario, NULL AS nombre, NULL AS apellido, NULL AS id_rol;
+    ELSE
+        SELECT 'Acceso permitido' AS resultado_login, id_usuario, nombre, apellido, id_rol
+        FROM Usuario
+        WHERE id_usuario = v_id_usuario;
+    END IF;
 END $
 
 DELIMITER ;
 
-
--- 1. Ver en la tabla que las contraseñas están ilegibles
-SELECT id_usuario, nombre, correo, password_hash FROM Usuario;
-
--- 2. Probar inicio de sesión con la clave correcta (devuelve 'Acceso permitido')
-CALL sp_validar_login('cliente@example.invalid', 'Cliente2026*');
-
--- 3. Probar con clave errónea (devuelve 'Contraseña incorrecta')
-CALL sp_validar_login('cliente@example.invalid', 'ClaveFalsa123');
+-- Ejemplos para ejecutar por separado en Workbench:
+-- CALL sp_validar_login('cliente@example.invalid', 'Cliente2026*');
+-- CALL sp_validar_login('cliente@example.invalid', 'ClaveFalsa123');
+-- CALL sp_validar_login('no-existe@example.invalid', 'ClaveFalsa123');

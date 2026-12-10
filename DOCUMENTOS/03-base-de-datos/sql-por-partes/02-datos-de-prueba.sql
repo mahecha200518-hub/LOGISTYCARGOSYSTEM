@@ -92,7 +92,7 @@ insert into Tipo_Gasto (nombre_tipo_gasto) values
 
 -- Ahora se cargan los ejemplos siguiendo las relaciones entre las tablas.
 
--- Estos usuarios sirven para relacionar datos de prueba; no permiten iniciar sesión.
+-- Usuarios ficticios para probar el acceso en MySQL. No uses estas claves fuera de la demo.
 SET @salt1 = REPLACE(UUID(), '-', '');
 SET @salt2 = REPLACE(UUID(), '-', '');
 
