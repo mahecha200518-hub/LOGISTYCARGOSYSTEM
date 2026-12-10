@@ -95,3 +95,69 @@ delimiter ;
 start transaction;
 call sp_registrar_mantenimiento_vehiculo(1, 2, 150000.00, '2026-10-24', 'Revisión del sistema de frenos');
 rollback;
+
+
+-- Procedimiento 5: registra un usuario y guarda un hash con sal, no la clave. Solo para la demo.
+DELIMITER $
+
+CREATE PROCEDURE sp_registrar_usuario (
+    IN p_nombre VARCHAR(50),
+    IN p_apellido VARCHAR(50),
+    IN p_documento VARCHAR(20),
+    IN p_correo VARCHAR(100),
+    IN p_password_plana VARCHAR(100),
+    IN p_telefono VARCHAR(20),
+    IN p_id_rol INT,
+    IN p_id_tipo_documento INT
+)
+BEGIN
+    DECLARE v_salt VARCHAR(32);
+    DECLARE v_password_hash VARCHAR(255);
+
+    SET v_salt = REPLACE(UUID(), '-', '');
+    SET v_password_hash = CONCAT(v_salt, '$', SHA2(CONCAT(v_salt, p_password_plana), 256));
+
+    INSERT INTO Usuario (
+        nombre, apellido, documento, correo, password_hash,
+        telefono, id_rol, id_estado_cuenta, id_tipo_documento
+    ) VALUES (
+        p_nombre, p_apellido, p_documento, p_correo, v_password_hash,
+        p_telefono, p_id_rol, 1, p_id_tipo_documento
+    );
+END $
+
+DELIMITER ;
+
+-- Procedimiento 6: devuelve los datos del usuario solo si la clave coincide.
+DELIMITER $
+
+CREATE PROCEDURE sp_validar_login (
+    IN p_correo VARCHAR(100),
+    IN p_password_plana VARCHAR(100)
+)
+BEGIN
+    DECLARE v_id_usuario INT;
+
+    SELECT MAX(id_usuario) INTO v_id_usuario
+    FROM Usuario
+    WHERE correo = p_correo
+      AND id_estado_cuenta = 1
+      AND SHA2(CONCAT(SUBSTRING_INDEX(password_hash, '$', 1), p_password_plana), 256)
+          = SUBSTRING_INDEX(password_hash, '$', -1);
+
+    IF v_id_usuario IS NULL THEN
+        SELECT 'Credenciales incorrectas' AS resultado_login,
+               NULL AS id_usuario, NULL AS nombre, NULL AS apellido, NULL AS id_rol;
+    ELSE
+        SELECT 'Acceso permitido' AS resultado_login, id_usuario, nombre, apellido, id_rol
+        FROM Usuario
+        WHERE id_usuario = v_id_usuario;
+    END IF;
+END $
+
+DELIMITER ;
+
+-- Ejemplos para ejecutar por separado en Workbench:
+-- CALL sp_validar_login('cliente@example.invalid', 'Cliente2026*');
+-- CALL sp_validar_login('cliente@example.invalid', 'ClaveFalsa123');
+-- CALL sp_validar_login('no-existe@example.invalid', 'ClaveFalsa123');

@@ -453,10 +453,13 @@ insert into Tipo_Gasto (nombre_tipo_gasto) values
 
 -- Ahora se cargan los ejemplos siguiendo las relaciones entre las tablas.
 
--- Estos usuarios sirven para relacionar datos de prueba; no permiten iniciar sesión.
-insert into Usuario (nombre, apellido, documento, correo, password_hash, telefono, id_rol, id_estado_cuenta, id_tipo_documento) values
-('Andrea', 'Ejemplo', 'DEMO-001', 'cliente@example.invalid', '!SIN_ACCESO!', '0000000001', 1, 1, 1),
-('Camilo', 'Ejemplo', 'DEMO-002', 'conductor@example.invalid', '!SIN_ACCESO!', '0000000002', 2, 1, 1);
+-- Usuarios ficticios para probar el acceso en MySQL. No uses estas claves fuera de la demo.
+SET @salt1 = REPLACE(UUID(), '-', '');
+SET @salt2 = REPLACE(UUID(), '-', '');
+
+insert into Usuario (nombre, apellido, documento, correo, password_hash, telefono, id_rol, id_estado_cuenta, id_tipo_documento) VALUES
+('Andrea', 'Ejemplo', 'DEMO-001', 'cliente@example.invalid', CONCAT(@salt1, '$', SHA2(CONCAT(@salt1, 'Cliente2026*'), 256)), '0000000001', 1, 1, 1),
+('Camilo', 'Ejemplo', 'DEMO-002', 'conductor@example.invalid', CONCAT(@salt2, '$', SHA2(CONCAT(@salt2, 'Conductor2026*'), 256)), '0000000002', 2, 1, 1);
 
 insert into Vehiculo (placa, marca, modelo, capacidad_m3, id_tipo_vehiculo, id_estado_vehiculo) values
 ('LJU787', 'Chevrolet', 'NPR', 23.00, 2, 1);
@@ -791,10 +794,74 @@ VALUES (1, 1, 50000.00, '2026-10-25', 'Inspección visual de práctica');
 SELECT id_vehiculo, id_estado_vehiculo FROM Vehiculo WHERE id_vehiculo = 1;
 ROLLBACK; -- Conserva intactos el vehículo y los datos de ejemplo.
 
+-- Procedimiento 5: registra un usuario y guarda un hash con sal, no la clave. Solo para la demo.
+DELIMITER $
+
+CREATE PROCEDURE sp_registrar_usuario (
+    IN p_nombre VARCHAR(50),
+    IN p_apellido VARCHAR(50),
+    IN p_documento VARCHAR(20),
+    IN p_correo VARCHAR(100),
+    IN p_password_plana VARCHAR(100),
+    IN p_telefono VARCHAR(20),
+    IN p_id_rol INT,
+    IN p_id_tipo_documento INT
+)
+BEGIN
+    DECLARE v_salt VARCHAR(32);
+    DECLARE v_password_hash VARCHAR(255);
+
+    SET v_salt = REPLACE(UUID(), '-', '');
+    SET v_password_hash = CONCAT(v_salt, '$', SHA2(CONCAT(v_salt, p_password_plana), 256));
+
+    INSERT INTO Usuario (
+        nombre, apellido, documento, correo, password_hash,
+        telefono, id_rol, id_estado_cuenta, id_tipo_documento
+    ) VALUES (
+        p_nombre, p_apellido, p_documento, p_correo, v_password_hash,
+        p_telefono, p_id_rol, 1, p_id_tipo_documento
+    );
+END $
+
+DELIMITER ;
+
+-- Procedimiento 6: devuelve los datos del usuario solo si la clave coincide.
+DELIMITER $
+
+CREATE PROCEDURE sp_validar_login (
+    IN p_correo VARCHAR(100),
+    IN p_password_plana VARCHAR(100)
+)
+BEGIN
+    DECLARE v_id_usuario INT;
+
+    SELECT MAX(id_usuario) INTO v_id_usuario
+    FROM Usuario
+    WHERE correo = p_correo
+      AND id_estado_cuenta = 1
+      AND SHA2(CONCAT(SUBSTRING_INDEX(password_hash, '$', 1), p_password_plana), 256)
+          = SUBSTRING_INDEX(password_hash, '$', -1);
+
+    IF v_id_usuario IS NULL THEN
+        SELECT 'Credenciales incorrectas' AS resultado_login,
+               NULL AS id_usuario, NULL AS nombre, NULL AS apellido, NULL AS id_rol;
+    ELSE
+        SELECT 'Acceso permitido' AS resultado_login, id_usuario, nombre, apellido, id_rol
+        FROM Usuario
+        WHERE id_usuario = v_id_usuario;
+    END IF;
+END $
+
+DELIMITER ;
+
+-- Ejemplos para ejecutar por separado en Workbench:
+-- CALL sp_validar_login('cliente@example.invalid', 'Cliente2026*');
+-- CALL sp_validar_login('cliente@example.invalid', 'ClaveFalsa123');
+-- CALL sp_validar_login('no-existe@example.invalid', 'ClaveFalsa123');
+
 -- Alcance y seguridad
--- El prototipo React todavía no se conecta a esta base. password_hash conserva
--- el campo del modelo; un futuro backend guardará un hash de contraseña seguro,
--- nunca la contraseña en texto ni un SHA-256 directo.
+-- React todavía no se conecta a esta base. El registro y el acceso son una demo en MySQL.
+-- En producción, el backend debe usar un algoritmo de contraseñas como Argon2id o bcrypt.
 -- Los permisos de operación se asignan fuera de este script por el administrador
 -- de MySQL: taller solo consulta vehículos y registra o actualiza mantenimientos.
--- No se crean cuentas automáticamente ni se incluyen contraseñas en el archivo.
+-- El script carga cuentas ficticias. No incluyas claves reales en el SQL.
